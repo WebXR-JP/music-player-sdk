@@ -199,6 +199,59 @@ describe('SpotifyProvider', () => {
     expect(avail.authorized).toBe(true)
     expect(avail.reason).toContain('free')
   })
+
+  it('retries PUT /me/player/play on 404 after transferring playback, guards pause(), and emits autoplay_failed', async () => {
+    const mock = createMockSpotifyPlayer()
+    ;(mock.player.connect as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      queueMicrotask(() => mock.emit('ready', { device_id: 'dev-retry' }))
+      return true
+    })
+
+    let playAttempts = 0
+    const calledEndpoints: string[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      calledEndpoints.push(`${init?.method ?? 'GET'} ${url}`)
+      if (url.includes('/me/player/play')) {
+        playAttempts += 1
+        if (playAttempts === 1) {
+          return new Response('Device not found', { status: 404 })
+        }
+        return new Response(null, { status: 204 })
+      }
+      if (url.endsWith('/me/player')) {
+        return new Response(null, { status: 204 })
+      }
+      return new Response('not found', { status: 404 })
+    }) as unknown as typeof fetch
+
+    const provider = new SpotifyProvider({
+      getAccessToken: async () => 'token-retry',
+      loadSdk: async () => mock.sdk,
+      fetch: fetchMock,
+      playRetryDelaysMs: [1, 1],
+    })
+
+    const errors: string[] = []
+    provider.onError((err) => errors.push(err.message))
+
+    // pause() when getCurrentState() returns null must not call player.pause()
+    await provider.connect()
+    ;(mock.player.getCurrentState as ReturnType<typeof vi.fn>).mockResolvedValueOnce(null)
+    await provider.pause()
+    expect(mock.player.pause).not.toHaveBeenCalled()
+
+    await provider.play('4uLU6hMCjMI75M1A2tKUQC', 0)
+    expect(playAttempts).toBe(2)
+    expect(calledEndpoints).toEqual([
+      'PUT https://api.spotify.com/v1/me/player/play?device_id=dev-retry',
+      'PUT https://api.spotify.com/v1/me/player',
+      'PUT https://api.spotify.com/v1/me/player/play?device_id=dev-retry',
+    ])
+
+    mock.emit('autoplay_failed', {})
+    expect(errors).toEqual(['Spotify autoplay failed: user gesture (activateElement) required'])
+  })
 })
 
 describe('Spotify PKCE helpers', () => {

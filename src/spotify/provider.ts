@@ -19,6 +19,8 @@ export interface SpotifyProviderOptions {
   playerName?: string
   /** Timeout (ms) for `player.connect()` + `ready` event. Guards against dev-mode hangs. Default: 15000. */
   connectTimeoutMs?: number
+  /** Retry delays (ms) when `PUT /me/player/play` returns 404 right after device ready. Default: `[500, 1000, 1500]`. */
+  playRetryDelaysMs?: number[]
   /** Whether `isAvailable()` verifies Spotify Premium via `GET /v1/me`. Default: `true`. */
   checkPremiumAccount?: boolean
   /** Optional custom SDK loader (useful for testing). */
@@ -41,6 +43,12 @@ interface SpotifySearchResponse {
   }
 }
 
+const DEFAULT_PLAY_RETRY_DELAYS_MS = [500, 1000, 1500]
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 /**
  * MusicProvider adapter for the Spotify Web Playback SDK and Spotify Web API.
  */
@@ -51,6 +59,7 @@ export class SpotifyProvider implements MusicProvider {
   private readonly onAuthorize: (() => Promise<void>) | undefined
   private readonly playerName: string
   private readonly connectTimeoutMs: number
+  private readonly playRetryDelaysMs: readonly number[]
   private readonly checkPremiumAccount: boolean
   private readonly loadSdk: () => Promise<SpotifySdkNamespace>
   private readonly probeEme: () => Promise<EmeKeySystemSupport>
@@ -67,6 +76,7 @@ export class SpotifyProvider implements MusicProvider {
     this.onAuthorize = options.onAuthorize
     this.playerName = options.playerName ?? 'XRift Music Player'
     this.connectTimeoutMs = options.connectTimeoutMs ?? 15000
+    this.playRetryDelaysMs = options.playRetryDelaysMs ?? DEFAULT_PLAY_RETRY_DELAYS_MS
     this.checkPremiumAccount = options.checkPremiumAccount ?? true
     this.loadSdk = options.loadSdk ?? (() => loadSpotifySdk())
     this.probeEme = options.probeEme ?? (() => probeEmeSupport())
@@ -87,6 +97,11 @@ export class SpotifyProvider implements MusicProvider {
     }
   }
 
+  /** Connects the Web Playback SDK device and returns its `device_id`. */
+  connect(): Promise<string> {
+    return this.ensureConnected()
+  }
+
   async authorize(): Promise<void> {
     if (this.onAuthorize) {
       await this.onAuthorize()
@@ -95,8 +110,13 @@ export class SpotifyProvider implements MusicProvider {
   }
 
   async activate(): Promise<void> {
+    if (this.player) {
+      await this.player.activateElement?.()
+      return
+    }
     const player = await this.ensurePlayerCreated()
     await player.activateElement?.()
+    void this.ensureConnected().catch(() => {})
   }
 
   async isAvailable(): Promise<ProviderAvailability> {
@@ -227,23 +247,43 @@ export class SpotifyProvider implements MusicProvider {
     const deviceId = await this.ensureConnected()
     const token = await this.getAccessToken()
     const startMs = Math.max(0, Math.round(Number.isFinite(positionMs) ? positionMs : 0))
+    const playUrl = `${SPOTIFY_API_BASE}/me/player/play?device_id=${encodeURIComponent(deviceId)}`
+    const body = JSON.stringify({
+      uris: [`spotify:track:${providerTrackId}`],
+      position_ms: startMs,
+    })
 
-    const response = await this.fetchFn(
-      `${SPOTIFY_API_BASE}/me/player/play?device_id=${encodeURIComponent(deviceId)}`,
-      {
+    for (let attempt = 0; attempt <= this.playRetryDelaysMs.length; attempt++) {
+      const response = await this.fetchFn(playUrl, {
         method: 'PUT',
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          uris: [`spotify:track:${providerTrackId}`],
-          position_ms: startMs,
-        }),
-      },
-    )
+        body,
+      })
 
-    if (!response.ok) {
+      if (response.ok) return
+
+      const delayMs = this.playRetryDelaysMs[attempt]
+      if (response.status === 404 && delayMs !== undefined) {
+        if (attempt === 0) {
+          await this.fetchFn(`${SPOTIFY_API_BASE}/me/player`, {
+            method: 'PUT',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              device_ids: [deviceId],
+              play: false,
+            }),
+          }).catch(() => {})
+        }
+        await sleepMs(delayMs)
+        continue
+      }
+
       const detail = await response.text().catch(() => '')
       throw new Error(
         `Spotify play failed (${response.status}): ${detail || response.statusText}`,
@@ -253,6 +293,8 @@ export class SpotifyProvider implements MusicProvider {
 
   async pause(): Promise<void> {
     if (!this.player) return
+    const state = await this.player.getCurrentState().catch(() => null)
+    if (!state || state.paused) return
     await this.player.pause()
   }
 
@@ -322,6 +364,9 @@ export class SpotifyProvider implements MusicProvider {
     })
     player.addListener('account_error', (err) => {
       this.emitError(`Spotify account error: ${err.message}`)
+    })
+    player.addListener('autoplay_failed', () => {
+      this.emitError('Spotify autoplay failed: user gesture (activateElement) required')
     })
 
     this.player = player

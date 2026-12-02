@@ -322,11 +322,37 @@ describe('SyncSession', () => {
     expect(session.getSnapshot().fallbackReason).toBe('track-unresolvable')
 
     loggedIn.resolvedIds.set('GBAYE0601498', 'sp-2')
+    const pauseCallsBefore = loggedIn.pauseCalls
     await session.play({ isrc: 'GBAYE0601498' })
     expect(session.getSnapshot().status).toBe('fallback')
     expect(session.getSnapshot().fallbackReason).toBe('playback-error')
+    expect(session.getSnapshot().lastError).toBe('DRM failure')
+    // Must not pause primary provider if play() threw before loading the track
+    expect(loggedIn.pauseCalls).toBe(pauseCallsBefore)
+
+    // Retrying play() on the same track after recovery leaves fallback and plays on primary
+    loggedIn.playError = null
+    await session.play({ isrc: 'GBAYE0601498' })
+    expect(session.getSnapshot().status).toBe('playing')
+    expect(session.getSnapshot().activeProviderId).toBe('spotify')
 
     await session.dispose()
+
+    // Fresh session: play() error on initial load must not call pause() on unloaded primary
+    const freshPrimary = new MockMusicProvider('spotify')
+    freshPrimary.resolvedIds.set('GBAYE0601498', 'sp-err')
+    freshPrimary.playError = new Error('Initial 404')
+    const freshSession = new SyncSession({
+      provider: freshPrimary,
+      transport: createMemoryTransport(),
+      clock,
+      driftCheckIntervalMs: 0,
+    })
+    await freshSession.play({ isrc: 'GBAYE0601498' })
+    expect(freshSession.getSnapshot().status).toBe('fallback')
+    expect(freshSession.getSnapshot().lastError).toBe('Initial 404')
+    expect(freshPrimary.pauseCalls).toBe(0)
+    await freshSession.dispose()
   })
 
   it('supersedes slow in-flight track loads when a newer play arrives', async () => {

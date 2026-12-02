@@ -97,6 +97,7 @@ async function handleSpotifyPkceReturn(): Promise<void> {
     $<HTMLSelectElement>('provider-select').value = 'spotify'
     toggleProviderFields()
     appendLog('Spotify PKCE code exchanged for access token')
+    await applySelectedProvider()
   } catch (error) {
     appendLog(`Spotify PKCE exchange failed: ${error instanceof Error ? error.message : String(error)}`)
   }
@@ -169,10 +170,19 @@ function updateDriftStatsUi(latest?: DriftMeasurement): void {
   $<HTMLElement>('drift-seeks').textContent = String(seekCount)
 }
 
+let lastLoggedError: string | undefined
+
 function attachSessionListeners(targetSession: SyncSession, targetController: MusicController): void {
   const renderStates = () => {
-    $<HTMLPreElement>('snapshot-output').textContent = JSON.stringify(targetSession.getSnapshot(), null, 2)
+    const snap = targetSession.getSnapshot()
+    $<HTMLPreElement>('snapshot-output').textContent = JSON.stringify(snap, null, 2)
     $<HTMLPreElement>('guest-output').textContent = JSON.stringify(targetController.getState(), null, 2)
+    if (snap.lastError && snap.lastError !== lastLoggedError) {
+      lastLoggedError = snap.lastError
+      appendLog(`Error (${snap.status}/${snap.fallbackReason ?? '-'}): ${snap.lastError}`)
+    } else if (!snap.lastError) {
+      lastLoggedError = undefined
+    }
   }
   targetSession.subscribe(renderStates)
   targetSession.onDrift((measurement) => {
@@ -181,6 +191,22 @@ function attachSessionListeners(targetSession: SyncSession, targetController: Mu
     updateDriftStatsUi(measurement)
   })
   renderStates()
+}
+
+async function applySelectedProvider(): Promise<void> {
+  currentProvider = buildSelectedProvider()
+  await session.setProvider(currentProvider)
+  appendLog(`Switched session provider to ${currentProvider.id}`)
+  if (currentProvider instanceof SpotifyProvider) {
+    void currentProvider
+      .connect()
+      .then((deviceId) => appendLog(`Spotify SDK ready (device_id=${deviceId})`))
+      .catch((error) =>
+        appendLog(
+          `Spotify SDK connect failed: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      )
+  }
 }
 
 attachSessionListeners(session, guestController)
@@ -236,9 +262,7 @@ $<HTMLButtonElement>('btn-am-authorize').addEventListener('click', async () => {
 
 $<HTMLButtonElement>('btn-apply-provider').addEventListener('click', async () => {
   try {
-    currentProvider = buildSelectedProvider()
-    await session.setProvider(currentProvider)
-    appendLog(`Switched session provider to ${currentProvider.id}`)
+    await applySelectedProvider()
   } catch (error) {
     appendLog(`setProvider failed: ${error instanceof Error ? error.message : String(error)}`)
   }
@@ -273,6 +297,7 @@ $<HTMLButtonElement>('btn-connect-room').addEventListener('click', async () => {
 $<HTMLButtonElement>('btn-play').addEventListener('click', async () => {
   const rawInput = $<HTMLInputElement>('track-input').value.trim()
   if (!rawInput) return
+  await session.activate().catch(() => {})
   const baseTrack = parseTrackInput(rawInput)
   const title = $<HTMLInputElement>('track-title').value.trim()
   const durationVal = Number($<HTMLInputElement>('track-duration').value)
