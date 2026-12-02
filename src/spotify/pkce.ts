@@ -1,3 +1,4 @@
+import { bindFetch } from '../internal/fetch.js'
 import type { SpotifyTokenResponse } from './types.js'
 
 export const DEFAULT_SPOTIFY_SCOPES = [
@@ -117,7 +118,7 @@ export interface ExchangeSpotifyAuthCodeParams {
 export async function exchangeSpotifyAuthCode(
   params: ExchangeSpotifyAuthCodeParams,
 ): Promise<SpotifyTokenResponse> {
-  const fetchFn = params.fetch ?? globalThis.fetch
+  const fetchFn = bindFetch(params.fetch)
   const body = new URLSearchParams({
     client_id: params.clientId,
     grant_type: 'authorization_code',
@@ -140,7 +141,7 @@ export interface RefreshSpotifyAccessTokenParams {
 export async function refreshSpotifyAccessToken(
   params: RefreshSpotifyAccessTokenParams,
 ): Promise<SpotifyTokenResponse> {
-  const fetchFn = params.fetch ?? globalThis.fetch
+  const fetchFn = bindFetch(params.fetch)
   const body = new URLSearchParams({
     client_id: params.clientId,
     grant_type: 'refresh_token',

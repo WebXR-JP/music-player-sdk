@@ -78,4 +78,26 @@ describe('OdesliTrackResolver', () => {
       r401.resolve({ sourceUrl: 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC' }, 'apple-music'),
     ).rejects.toThrow('401')
   })
+
+  it('invokes default globalThis.fetch with globalThis as this', async () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = async function (this: unknown) {
+      if (this !== globalThis) {
+        throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation")
+      }
+      return new Response(JSON.stringify(SAMPLE_ODESLI_RESPONSE), { status: 200 })
+    } as typeof fetch
+
+    try {
+      const resolver = new OdesliTrackResolver()
+      await expect(
+        resolver.resolve(
+          { sourceUrl: 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC' },
+          'apple-music',
+        ),
+      ).resolves.toBe('1440857781')
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
 })

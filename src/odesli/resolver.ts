@@ -1,3 +1,4 @@
+import { bindFetch } from '../internal/fetch.js'
 import { extractAppleMusicSongId, extractSpotifyTrackId } from '../track.js'
 import type { ProviderId, TrackRef, TrackResolver } from '../types.js'
 
@@ -78,7 +79,7 @@ export class OdesliTrackResolver implements TrackResolver {
     this.apiKey = options.apiKey
     this.headers = options.headers
     this.userCountry = options.userCountry
-    this.fetchFn = options.fetch ?? globalThis.fetch
+    this.fetchFn = bindFetch(options.fetch)
   }
 
   async resolve(track: TrackRef, providerId: ProviderId): Promise<string | null> {

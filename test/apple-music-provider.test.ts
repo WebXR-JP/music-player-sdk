@@ -127,4 +127,23 @@ describe('AppleMusicProvider', () => {
     expect(avail2.available).toBe(false)
     expect(avail2.playbackMode).toBe('preview')
   })
+
+  it('invokes default globalThis.fetch with globalThis as this', async () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = async function (this: unknown) {
+      if (this !== globalThis) {
+        throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation")
+      }
+      return new Response(JSON.stringify({ data: [{ id: '1440857781' }] }), { status: 200 })
+    } as typeof fetch
+
+    try {
+      const provider = new AppleMusicProvider({
+        getDeveloperToken: async () => 'dev-jwt',
+      })
+      await expect(provider.resolve({ isrc: 'JPU902100001' })).resolves.toBe('1440857781')
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
 })

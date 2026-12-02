@@ -1,4 +1,5 @@
 import { probeEmeSupport, type EmeKeySystemSupport } from '../eme.js'
+import { bindFetch } from '../internal/fetch.js'
 import { extractAppleMusicSongId, normalizeIsrc } from '../track.js'
 import type { MusicProvider, ProviderAvailability, TrackRef } from '../types.js'
 import { loadMusicKitSdk } from './script-loader.js'
@@ -59,7 +60,7 @@ export class AppleMusicProvider implements MusicProvider {
     this.defaultStorefront = options.defaultStorefront ?? 'us'
     this.loadSdk = options.loadSdk ?? (() => loadMusicKitSdk())
     this.probeEme = options.probeEme ?? (() => probeEmeSupport())
-    this.fetchFn = options.fetch ?? globalThis.fetch
+    this.fetchFn = bindFetch(options.fetch)
   }
 
   private emitError(message: string): void {

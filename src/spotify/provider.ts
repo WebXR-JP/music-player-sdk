@@ -1,4 +1,5 @@
 import { probeEmeSupport, type EmeKeySystemSupport } from '../eme.js'
+import { bindFetch } from '../internal/fetch.js'
 import { extractSpotifyTrackId, normalizeIsrc } from '../track.js'
 import type { MusicProvider, ProviderAvailability, TrackRef } from '../types.js'
 import { loadSpotifySdk } from './script-loader.js'
@@ -80,7 +81,7 @@ export class SpotifyProvider implements MusicProvider {
     this.checkPremiumAccount = options.checkPremiumAccount ?? true
     this.loadSdk = options.loadSdk ?? (() => loadSpotifySdk())
     this.probeEme = options.probeEme ?? (() => probeEmeSupport())
-    this.fetchFn = options.fetch ?? globalThis.fetch
+    this.fetchFn = bindFetch(options.fetch)
   }
 
   private emitError(message: string): void {

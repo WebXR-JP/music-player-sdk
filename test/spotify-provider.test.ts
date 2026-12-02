@@ -252,6 +252,32 @@ describe('SpotifyProvider', () => {
     mock.emit('autoplay_failed', {})
     expect(errors).toEqual(['Spotify autoplay failed: user gesture (activateElement) required'])
   })
+
+  it('invokes default globalThis.fetch with globalThis as this (never Illegal invocation)', async () => {
+    const originalFetch = globalThis.fetch
+    const mock = createMockSpotifyPlayer()
+    ;(mock.player.connect as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      queueMicrotask(() => mock.emit('ready', { device_id: 'dev-this' }))
+      return true
+    })
+
+    globalThis.fetch = async function (this: unknown) {
+      if (this !== globalThis) {
+        throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation")
+      }
+      return new Response(null, { status: 204 })
+    } as typeof fetch
+
+    try {
+      const provider = new SpotifyProvider({
+        getAccessToken: async () => 'token',
+        loadSdk: async () => mock.sdk,
+      })
+      await expect(provider.play('4uLU6hMCjMI75M1A2tKUQC', 0)).resolves.toBeUndefined()
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
 })
 
 describe('Spotify PKCE helpers', () => {
