@@ -1,0 +1,72 @@
+{
+  "name": "@webxr-jp/music-player-sdk",
+  "version": "0.1.0",
+  "description": "Synchronized music playback SDK for WebXR social spaces (Spotify, Apple Music, Odesli) with host-guest isolation",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./spotify": {
+      "types": "./dist/spotify/index.d.ts",
+      "import": "./dist/spotify/index.js"
+    },
+    "./apple-music": {
+      "types": "./dist/apple-music/index.d.ts",
+      "import": "./dist/apple-music/index.js"
+    },
+    "./odesli": {
+      "types": "./dist/odesli/index.d.ts",
+      "import": "./dist/odesli/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "poc:dev": "vite --config poc/vite.config.ts --host",
+    "poc:build": "vite build --config poc/vite.config.ts",
+    "poc:preview": "vite preview --config poc/vite.config.ts --host"
+  },
+  "keywords": [
+    "webxr",
+    "xrift",
+    "music",
+    "spotify",
+    "apple-music",
+    "musickit",
+    "odesli",
+    "isrc",
+    "sync"
+  ],
+  "author": "WebXR-JP",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WebXR-JP/music-player-sdk.git"
+  },
+  "homepage": "https://github.com/WebXR-JP/music-player-sdk#readme",
+  "bugs": {
+    "url": "https://github.com/WebXR-JP/music-player-sdk/issues"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@vitejs/plugin-basic-ssl": "^2.1.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.9"
+  }
+}

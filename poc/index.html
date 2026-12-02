@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@webxr-jp/music-player-sdk PoC</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f1218;
+        --panel: #171c26;
+        --border: #2a3344;
+        --text: #eef2f8;
+        --muted: #9aa7bd;
+        --accent: #4f9cf9;
+        --ok: #34d399;
+        --warn: #fbbf24;
+        --err: #f87171;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+      }
+      header {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      header h1 {
+        margin: 0;
+        font-size: 1.2rem;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+        gap: 16px;
+        padding: 16px 20px 32px;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .panel h2 {
+        margin: 0;
+        font-size: 1rem;
+        color: var(--accent);
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+      input,
+      select,
+      button {
+        font: inherit;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        padding: 10px 12px;
+        min-height: 44px;
+      }
+      input,
+      select {
+        background: #0c0f15;
+        color: var(--text);
+      }
+      button {
+        background: #232c3d;
+        color: var(--text);
+        cursor: pointer;
+        font-weight: 600;
+      }
+      button.primary {
+        background: var(--accent);
+        color: #08101c;
+        border-color: var(--accent);
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .row > * {
+        flex: 1 1 auto;
+      }
+      pre {
+        margin: 0;
+        background: #0c0f15;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px;
+        font-size: 0.78rem;
+        overflow: auto;
+        max-height: 220px;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .kv {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 6px 12px;
+        font-size: 0.88rem;
+      }
+      .kv dt {
+        color: var(--muted);
+      }
+      .kv dd {
+        margin: 0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        background: #232c3d;
+      }
+      .badge.ok {
+        color: var(--ok);
+      }
+      .badge.warn {
+        color: var(--warn);
+      }
+      .badge.err {
+        color: var(--err);
+      }
+      canvas#xr-canvas {
+        width: 100%;
+        height: 120px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: #0c0f15;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>@webxr-jp/music-player-sdk — Verification PoC</h1>
+      <span id="clock-badge" class="badge warn">Clock: syncing...</span>
+    </header>
+
+    <main class="grid">
+      <!-- Panel 1: Environment & EME -->
+      <section class="panel">
+        <h2>1. Environment &amp; EME Probe</h2>
+        <dl class="kv" id="env-kv">
+          <dt>SecureContext</dt>
+          <dd id="env-secure">-</dd>
+          <dt>WebXR immersive-vr</dt>
+          <dd id="env-webxr">-</dd>
+          <dt>Widevine</dt>
+          <dd id="env-widevine">-</dd>
+          <dt>FairPlay</dt>
+          <dd id="env-fairplay">-</dd>
+          <dt>PlayReady</dt>
+          <dd id="env-playready">-</dd>
+          <dt>Clock Offset / RTT</dt>
+          <dd id="env-clock">-</dd>
+          <dt>User-Agent</dt>
+          <dd id="env-ua">-</dd>
+        </dl>
+        <div class="row">
+          <button id="btn-resync-clock" type="button">Resync Clock</button>
+          <button id="btn-reprobe-eme" type="button">Re-probe EME</button>
+        </div>
+      </section>
+
+      <!-- Panel 2: Provider Connection -->
+      <section class="panel">
+        <h2>2. Provider Connection</h2>
+        <label>
+          Active Provider
+          <select id="provider-select">
+            <option value="null">Null (Virtual / No DRM)</option>
+            <option value="spotify">Spotify (Web Playback SDK)</option>
+            <option value="apple-music">Apple Music (MusicKit JS v3)</option>
+          </select>
+        </label>
+
+        <div id="spotify-config">
+          <label>
+            Spotify Client ID (for PKCE)
+            <input id="sp-client-id" type="text" placeholder="32-char Spotify Client ID" />
+          </label>
+          <label>
+            Redirect URI
+            <input id="sp-redirect-uri" type="text" />
+          </label>
+          <div class="row" style="margin-top: 8px">
+            <button id="btn-sp-pkce" type="button" class="primary">Login with Spotify (PKCE)</button>
+            <button id="btn-sp-activate" type="button">Activate Element</button>
+          </div>
+          <label style="margin-top: 8px">
+            Or Paste Spotify Access Token
+            <input id="sp-token" type="password" placeholder="BQ..." />
+          </label>
+        </div>
+
+        <div id="apple-config" style="display: none">
+          <label>
+            Apple Music Developer Token (JWT)
+            <input id="am-dev-token" type="password" placeholder="eyJ..." />
+          </label>
+          <label>
+            Default Storefront
+            <input id="am-storefront" type="text" value="jp" />
+          </label>
+          <div class="row" style="margin-top: 8px">
+            <button id="btn-am-authorize" type="button" class="primary">Authorize MusicKit</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <button id="btn-apply-provider" type="button">Apply Provider to Session</button>
+          <button id="btn-check-avail" type="button">Check Availability</button>
+        </div>
+        <pre id="avail-output">Provider availability not checked yet.</pre>
+      </section>
+
+      <!-- Panel 3: Room Sync & Playback -->
+      <section class="panel">
+        <h2>3. Room Sync &amp; Playback</h2>
+        <div class="row">
+          <label style="flex: 2 1 180px">
+            Room ID
+            <input id="room-id" type="text" value="poc-room-1" />
+          </label>
+          <button id="btn-connect-room" type="button" style="align-self: flex-end">
+            Connect Room
+          </button>
+        </div>
+
+        <label>
+          Track Input (ISRC, Spotify URL/URI, or Apple Music URL)
+          <input
+            id="track-input"
+            type="text"
+            value="JPU902100001"
+            placeholder="JPU902100001 or https://open.spotify.com/track/..."
+          />
+        </label>
+
+        <div class="row">
+          <label>
+            Title (optional)
+            <input id="track-title" type="text" placeholder="Song title" />
+          </label>
+          <label>
+            Duration ms (optional)
+            <input id="track-duration" type="number" placeholder="180000" />
+          </label>
+        </div>
+
+        <div class="row">
+          <button id="btn-play" type="button" class="primary">Play</button>
+          <button id="btn-pause" type="button">Pause</button>
+          <button id="btn-resume" type="button">Resume</button>
+          <button id="btn-stop" type="button">Stop</button>
+        </div>
+
+        <label>
+          Seek (seconds): <span id="seek-label">0s</span>
+          <input id="seek-slider" type="range" min="0" max="300" step="1" value="0" />
+        </label>
+
+        <label>
+          Local Volume: <span id="volume-label">80%</span>
+          <input id="volume-slider" type="range" min="0" max="1" step="0.05" value="0.8" />
+        </label>
+
+        <pre id="snapshot-output">Initializing session...</pre>
+        <pre id="guest-output">Guest MusicController state...</pre>
+      </section>
+
+      <!-- Panel 4: Drift Telemetry & Logs -->
+      <section class="panel">
+        <h2>4. Drift Telemetry &amp; Event Log</h2>
+        <dl class="kv">
+          <dt>Expected / Actual</dt>
+          <dd id="drift-positions">- / -</dd>
+          <dt>Latest Drift</dt>
+          <dd id="drift-latest">-</dd>
+          <dt>Stats (n / min / p50 / p95 / max)</dt>
+          <dd id="drift-stats">0 / - / - / - / -</dd>
+          <dt>Corrective Seeks</dt>
+          <dd id="drift-seeks">0</dd>
+        </dl>
+        <div class="row">
+          <button id="btn-check-drift" type="button">Measure Drift Now</button>
+          <button id="btn-copy-telemetry" type="button">Copy Telemetry JSON</button>
+          <button id="btn-reset-telemetry" type="button">Reset Stats</button>
+        </div>
+        <pre id="log-output"></pre>
+      </section>
+
+      <!-- Panel 5: WebXR Immersive Audio Test -->
+      <section class="panel">
+        <h2>5. WebXR Immersive Audio Test</h2>
+        <p style="margin: 0; font-size: 0.85rem; color: var(--muted)">
+          Enters <code>immersive-vr</code> with a minimal WebGL loop. Triggering <code>select</code>
+          inside VR toggles Play/Pause via the guest <code>MusicController</code>.
+        </p>
+        <canvas id="xr-canvas"></canvas>
+        <div class="row">
+          <button id="btn-enter-vr" type="button" class="primary">Enter Immersive VR</button>
+          <button id="btn-exit-vr" type="button" disabled>Exit VR</button>
+        </div>
+        <pre id="vr-log">WebXR session idle.</pre>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
