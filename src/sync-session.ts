@@ -199,11 +199,9 @@ export class SyncSession {
    */
   async play(track: TrackRef | string, positionMs = 0): Promise<void> {
     this.assertNotDisposed()
-    if (this.activeProvider === this.fallbackProvider && this.primaryProvider !== this.fallbackProvider) {
-      this.loadedTrack = null
-      this.loadedProviderId = null
-      this.loadedProviderTrackId = null
-    }
+    this.loadedTrack = null
+    this.loadedProviderId = null
+    this.loadedProviderTrackId = null
     const normalizedTrack = parseTrackInput(track)
     const startPos = Math.max(0, Number.isFinite(positionMs) ? positionMs : 0)
     const now = this.clock.now()

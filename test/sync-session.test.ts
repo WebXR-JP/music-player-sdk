@@ -182,6 +182,12 @@ describe('SyncSession', () => {
     expect(appleMusic.playCalls).toHaveLength(1)
     expect(appleMusic.seekCalls).toContain(45_000)
 
+    // Explicit play() on the same track starts fresh playback
+    await sessionA.play({ isrc: 'JPU902100001', title: 'Test Song' }, 0)
+    await flush()
+    expect(spotify.playCalls).toHaveLength(2)
+    expect(spotify.playCalls[1]).toEqual({ id: 'sp-track-1', positionMs: 0 })
+
     await sessionA.dispose()
     await sessionB.dispose()
   })
