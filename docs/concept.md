@@ -1,4 +1,4 @@
-# music-bridge コンセプト
+# music-player-sdk コンセプト
 
 状態: 構想（コードはまだ無い）／ 2026-12-02 時点の調査に基づく
 
@@ -52,10 +52,10 @@ flowchart LR
 
 | パッケージ | 中身 | 依存 |
 |---|---|---|
-| `@webxr-jp/music-bridge` | 型、`MusicProvider` インターフェース、`SyncSession`（同期の計算）、`TrackResolver` のインターフェース | なし（純粋 TS） |
-| `@webxr-jp/music-bridge-spotify` | Spotify Web Playback SDK のアダプター | Spotify SDK（実行時に読み込む） |
-| `@webxr-jp/music-bridge-apple-music` | MusicKit JS v3 のアダプター | MusicKit JS（実行時に読み込む） |
-| `@webxr-jp/music-bridge-odesli` | Odesli を使った `TrackResolver` | なし（fetch） |
+| `@webxr-jp/music-player-sdk` | 型、`MusicProvider` インターフェース、`SyncSession`（同期の計算）、`TrackResolver` のインターフェース | なし（純粋 TS） |
+| `@webxr-jp/music-player-sdk-spotify` | Spotify Web Playback SDK のアダプター | Spotify SDK（実行時に読み込む） |
+| `@webxr-jp/music-player-sdk-apple-music` | MusicKit JS v3 のアダプター | MusicKit JS（実行時に読み込む） |
+| `@webxr-jp/music-player-sdk-odesli` | Odesli を使った `TrackResolver` | なし（fetch） |
 | XRift 側（frontend リポジトリ） | トランスポート（Socket.io）、共有時計、ゲスト向け API、ログイン UI | 上記 |
 
 トランスポートと時計は差し替えられるようにし、ライブラリ自身はネットワークにも時計の実装にも依存しない。

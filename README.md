@@ -1,4 +1,4 @@
-# @webxr-jp/music-bridge
+# @webxr-jp/music-player-sdk
 
 WebXR のソーシャル空間で、ユーザーそれぞれが **自分の音楽サブスク**（Spotify・Apple Music など）で、
 同じ部屋の人と **同じ曲を同時に** 聴けるようにするライブラリ（構想段階）。
